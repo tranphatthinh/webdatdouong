@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sản phẩm</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="navbar">
+    <h1>🍹 Đồ uống Online</h1>
+    <nav>
+      <a href="/index.html">Trang chủ</a>
+      <a href="/products.html">Sản phẩm</a>
+      <a href="/cart.html">Giỏ hàng (<span id="cartCount">0</span>)</a>
+      <a href="/orders.html">Đơn hàng</a>
+      <a href="/chat.html">Hỗ trợ</a>
+      <a href="/login.html" id="authLink">Đăng nhập</a>
+    </nav>
+  </div>
+
+  <div class="container">
+    <div class="search-bar">
+      <input type="text" id="searchInput" placeholder="Tìm kiếm đồ uống...">
+    </div>
+
+    <div class="card">
+      <label>Danh mục: </label>
+      <select id="categoryFilter" style="padding: 0.5rem; margin-left: 0.5rem;">
+        <option value="">Tất cả</option>
+        <option value="Trà">Trà</option>
+        <option value="Cà phê">Cà phê</option>
+        <option value="Sinh tố">Sinh tố</option>
+        <option value="Nước ép">Nước ép</option>
+      </select>
+    </div>
+
+    <div id="productsContainer" class="product-grid"></div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    let allProducts = [];
+
+    async function loadProducts() {
+      try {
+        const res = await fetch('/api/products');
+        allProducts = await res.json();
+        displayProducts(allProducts);
+      } catch (error) {
+        console.error('Lỗi load sản phẩm:', error);
+      }
+    }
+
+    function displayProducts(products) {
+      const container = document.getElementById('productsContainer');
+      container.innerHTML = products.map(p => {
+        const isFlashSale = p.flashSale?.active && new Date(p.flashSale.endTime) > new Date();
+        const finalPrice = isFlashSale ? Math.round(p.price * (100 - p.flashSale.discountPercent) / 100) : p.price;
+        
+        return `
+          <div class="product-card">
+            <img src="${p.image || '/images/default-drink.jpg'}" alt="${p.name}">
+            <div class="product-info">
+              ${isFlashSale ? `<span class="flash-sale">🔥 Flash Sale -${p.flashSale.discountPercent}%</span>` : ''}
+              <h3>${p.name}</h3>
+              <p>${p.description || ''}</p>
+              <p class="price">${finalPrice.toLocaleString()}đ 
+                ${isFlashSale ? `<small style="text-decoration: line-through; color: #999;">${p.price.toLocaleString()}đ</small>` : ''}
+              </p>
+              <button class="btn btn-success" onclick="addToCart('${p._id}', '${p.name}', ${finalPrice}, '${p.image || ''}')">
+                Thêm vào giỏ
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function addToCart(productId, name, price, image) {
+      const auth = checkAuth();
+      if (!auth) {
+        alert('Vui lòng đăng nhập để thêm vào giỏ hàng');
+        window.location.href = '/login.html';
+        return;
+      }
+
+      try {
+        await apiCall('/api/cart', {
+          method: 'POST',
+          body: JSON.stringify({ productId, name, price, quantity: 1, image })
+        });
+        alert('Đã thêm vào giỏ hàng!');
+        updateCartCount();
+      } catch (error) {
+        alert('Lỗi thêm vào giỏ hàng');
+      }
+    }
+
+    // Search
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+      const search = e.target.value.toLowerCase();
+      const filtered = allProducts.filter(p => p.name.toLowerCase().includes(search));
+      displayProducts(filtered);
+    });
+
+    // Category filter
+    document.getElementById('categoryFilter').addEventListener('change', (e) => {
+      const category = e.target.value;
+      const filtered = category ? allProducts.filter(p => p.category === category) : allProducts;
+      displayProducts(filtered);
+    });
+
+    loadProducts();
+  </script>
+</body>
+</html>

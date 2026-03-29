@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Đơn hàng của tôi</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="navbar">
+    <h1>🍹 Đồ uống Online</h1>
+    <nav>
+      <a href="/index.html">Trang chủ</a>
+      <a href="/products.html">Sản phẩm</a>
+      <a href="/cart.html">Giỏ hàng (<span id="cartCount">0</span>)</a>
+      <a href="/orders.html">Đơn hàng</a>
+      <a href="/chat.html">Hỗ trợ</a>
+      <a href="/login.html" id="authLink">Đăng nhập</a>
+    </nav>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <h2>Đơn hàng của tôi</h2>
+      <div id="ordersContainer"></div>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    requireAuth();
+
+    async function loadOrders() {
+      try {
+        const res = await apiCall('/api/orders/my-orders');
+        const orders = await res.json();
+        displayOrders(orders);
+      } catch (error) {
+        console.error('Lỗi load đơn hàng:', error);
+      }
+    }
+
+    function displayOrders(orders) {
+      const container = document.getElementById('ordersContainer');
+      if (orders.length === 0) {
+        container.innerHTML = '<p>Chưa có đơn hàng nào</p>';
+        return;
+      }
+
+      const statusMap = {
+        pending: 'Chờ xác nhận',
+        confirmed: 'Đã xác nhận',
+        preparing: 'Đang chuẩn bị',
+        delivering: 'Đang giao',
+        completed: 'Hoàn thành',
+        cancelled: 'Đã hủy'
+      };
+
+      container.innerHTML = orders.map(order => `
+        <div style="border: 1px solid #ddd; padding: 1rem; margin-bottom: 1rem; border-radius: 4px;">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <div>
+              <strong>Mã đơn:</strong> ${order._id}<br>
+              <strong>Ngày đặt:</strong> ${new Date(order.createdAt).toLocaleString('vi-VN')}
+            </div>
+            <span class="order-status status-${order.status}">${statusMap[order.status]}</span>
+          </div>
+          <hr style="margin: 1rem 0;">
+          <div>
+            ${order.items.map(item => `
+              <div>${item.name} x${item.quantity} - ${(item.price * item.quantity).toLocaleString()}đ</div>
+            `).join('')}
+          </div>
+          <hr style="margin: 1rem 0;">
+          <div style="text-align: right;">
+            ${order.discount > 0 ? `<div>Giảm giá: -${order.discount.toLocaleString()}đ</div>` : ''}
+            <strong>Tổng cộng: ${order.totalAmount.toLocaleString()}đ</strong>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    loadOrders();
+  </script>
+</body>
+</html>

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Quản trị Admin</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="navbar">
+    <h1>🍹 Admin Panel</h1>
+    <nav>
+      <a href="/index.html">Trang chủ</a>
+      <a href="/admin.html">Quản trị</a>
+      <a href="/login.html" id="authLink">Đăng nhập</a>
+    </nav>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <h2>Quản lý sản phẩm</h2>
+      <button class="btn btn-primary" onclick="showAddProduct()">Thêm sản phẩm mới</button>
+      
+      <div id="addProductForm" class="hidden" style="margin-top: 1rem; border: 1px solid #ddd; padding: 1rem; border-radius: 4px;">
+        <h3>Thêm sản phẩm</h3>
+        <div class="form-group">
+          <label>Tên sản phẩm</label>
+          <input type="text" id="productName">
+        </div>
+        <div class="form-group">
+          <label>Mô tả</label>
+          <textarea id="productDesc"></textarea>
+        </div>
+        <div class="form-group">
+          <label>Giá</label>
+          <input type="number" id="productPrice">
+        </div>
+        <div class="form-group">
+          <label>Danh mục</label>
+          <select id="productCategory">
+            <option value="Trà">Trà</option>
+            <option value="Cà phê">Cà phê</option>
+            <option value="Sinh tố">Sinh tố</option>
+            <option value="Nước ép">Nước ép</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Hình ảnh</label>
+          <input type="file" id="productImage" accept="image/*">
+        </div>
+        <button class="btn btn-success" onclick="addProduct()">Lưu</button>
+        <button class="btn" onclick="hideAddProduct()">Hủy</button>
+      </div>
+
+      <table style="margin-top: 1rem;">
+        <thead>
+          <tr>
+            <th>Hình ảnh</th>
+            <th>Tên</th>
+            <th>Giá</th>
+            <th>Danh mục</th>
+            <th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="productsTable"></tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>Quản lý đơn hàng</h2>
+      <div id="ordersTable"></div>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    requireAdmin();
+
+    async function loadProducts() {
+      try {
+        const res = await fetch('/api/products');
+        const products = await res.json();
+        
+        const tbody = document.getElementById('productsTable');
+        tbody.innerHTML = products.map(p => `
+          <tr>
+            <td><img src="${p.image || 'https://via.placeholder.com/50x50?text=No+Image'}" alt="${p.name}" style="width: 50px; height: 50px; object-fit: cover;"></td>
+            <td>${p.name}</td>
+            <td>${p.price.toLocaleString()}đ</td>
+            <td>${p.category}</td>
+            <td>
+              <button class="btn btn-danger" onclick="deleteProduct('${p._id}')">Xóa</button>
+            </td>
+          </tr>
+        `).join('');
+      } catch (error) {
+        console.error('Lỗi load sản phẩm:', error);
+      }
+    }
+
+    async function loadOrders() {
+      try {
+        const res = await apiCall('/api/orders');
+        const orders = await res.json();
+        
+        const statusMap = {
+          pending: 'Chờ xác nhận',
+          confirmed: 'Đã xác nhận',
+          preparing: 'Đang chuẩn bị',
+          delivering: 'Đang giao',
+          completed: 'Hoàn thành',
+          cancelled: 'Đã hủy'
+        };
+
+        const container = document.getElementById('ordersTable');
+        container.innerHTML = orders.map(order => `
+          <div style="border: 1px solid #ddd; padding: 1rem; margin-bottom: 1rem; border-radius: 4px;">
+            <div><strong>Mã:</strong> ${order._id}</div>
+            <div><strong>Khách hàng:</strong> ${order.userId?.name || 'N/A'}</div>
+            <div><strong>Tổng tiền:</strong> ${order.totalAmount.toLocaleString()}đ</div>
+            <div><strong>Trạng thái:</strong> 
+              <select onchange="updateOrderStatus('${order._id}', this.value)">
+                ${Object.keys(statusMap).map(status => 
+                  `<option value="${status}" ${order.status === status ? 'selected' : ''}>${statusMap[status]}</option>`
+                ).join('')}
+              </select>
+            </div>
+          </div>
+        `).join('');
+      } catch (error) {
+        console.error('Lỗi load đơn hàng:', error);
+      }
+    }
+
+    function showAddProduct() {
+      document.getElementById('addProductForm').classList.remove('hidden');
+    }
+
+    function hideAddProduct() {
+      document.getElementById('addProductForm').classList.add('hidden');
+    }
+
+    async function addProduct() {
+      const formData = new FormData();
+      formData.append('name', document.getElementById('productName').value);
+      formData.append('description', document.getElementById('productDesc').value);
+      formData.append('price', parseFloat(document.getElementById('productPrice').value));
+      formData.append('category', document.getElementById('productCategory').value);
+      
+      const imageFile = document.getElementById('productImage').files[0];
+      if (imageFile) {
+        formData.append('image', imageFile);
+      }
+
+      try {
+        const res = await fetch('/api/products', {
+          method: 'POST',
+          headers: {
+            'Authorization': `Bearer ${localStorage.getItem('token')}`
+          },
+          body: formData
+        });
+
+        if (res.ok) {
+          alert('Thêm sản phẩm thành công!');
+          hideAddProduct();
+          loadProducts();
+        } else {
+          alert('Lỗi thêm sản phẩm');
+        }
+      } catch (error) {
+        alert('Lỗi thêm sản phẩm');
+      }
+    }
+
+    async function deleteProduct(id) {
+      if (!confirm('Xác nhận xóa sản phẩm?')) return;
+
+      try {
+        await apiCall(`/api/products/${id}`, { method: 'DELETE' });
+        alert('Đã xóa sản phẩm');
+        loadProducts();
+      } catch (error) {
+        alert('Lỗi xóa sản phẩm');
+      }
+    }
+
+    async function updateOrderStatus(orderId, status) {
+      try {
+        await apiCall(`/api/orders/${orderId}/status`, {
+          method: 'PUT',
+          body: JSON.stringify({ status })
+        });
+        alert('Cập nhật trạng thái thành công');
+      } catch (error) {
+        alert('Lỗi cập nhật trạng thái');
+      }
+    }
+
+    loadProducts();
+    loadOrders();
+  </script>
+</body>
+</html>

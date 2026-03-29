@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Giỏ hàng</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="navbar">
+    <h1>🍹 Đồ uống Online</h1>
+    <nav>
+      <a href="/index.html">Trang chủ</a>
+      <a href="/products.html">Sản phẩm</a>
+      <a href="/cart.html">Giỏ hàng (<span id="cartCount">0</span>)</a>
+      <a href="/orders.html">Đơn hàng</a>
+      <a href="/chat.html">Hỗ trợ</a>
+      <a href="/login.html" id="authLink">Đăng nhập</a>
+    </nav>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <h2>Giỏ hàng của bạn</h2>
+      <div id="cartItems"></div>
+      <div style="margin-top: 1rem; text-align: right;">
+        <h3>Tổng cộng: <span id="totalAmount">0</span>đ</h3>
+      </div>
+      
+      <div class="form-group">
+        <label>Mã voucher (nếu có)</label>
+        <input type="text" id="voucherCode" placeholder="Nhập mã voucher">
+        <button class="btn btn-primary" onclick="applyVoucher()" style="margin-top: 0.5rem;">Áp dụng</button>
+        <p id="voucherMessage" style="margin-top: 0.5rem; color: green;"></p>
+      </div>
+
+      <div class="form-group">
+        <label>Địa chỉ giao hàng</label>
+        <textarea id="shippingAddress" rows="3" required></textarea>
+      </div>
+
+      <div class="form-group">
+        <label>Số điện thoại</label>
+        <input type="tel" id="phone" required>
+      </div>
+
+      <button class="btn btn-success" onclick="checkout()" style="width: 100%;">Đặt hàng</button>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    requireAuth();
+    let cart = [];
+    let discount = 0;
+    let voucherCode = '';
+
+    async function loadCart() {
+      try {
+        const res = await apiCall('/api/cart');
+        cart = await res.json();
+        displayCart();
+      } catch (error) {
+        console.error('Lỗi load giỏ hàng:', error);
+      }
+    }
+
+    function displayCart() {
+      const container = document.getElementById('cartItems');
+      if (cart.length === 0) {
+        container.innerHTML = '<p>Giỏ hàng trống</p>';
+        document.getElementById('totalAmount').textContent = '0';
+        return;
+      }
+
+      container.innerHTML = cart.map(item => `
+        <div class="cart-item">
+          <img src="${item.image || '/images/default-drink.jpg'}" style="width: 80px; height: 80px; object-fit: cover; border-radius: 4px;">
+          <div style="flex: 1; margin-left: 1rem;">
+            <h3>${item.name}</h3>
+            <p class="price">${item.price.toLocaleString()}đ</p>
+          </div>
+          <div>
+            <button onclick="updateQuantity('${item.productId}', ${item.quantity - 1})">-</button>
+            <span style="margin: 0 1rem;">${item.quantity}</span>
+            <button onclick="updateQuantity('${item.productId}', ${item.quantity + 1})">+</button>
+          </div>
+          <button class="btn btn-danger" onclick="removeFromCart('${item.productId}')">Xóa</button>
+        </div>
+      `).join('');
+
+      const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+      document.getElementById('totalAmount').textContent = (total - discount).toLocaleString();
+    }
+
+    async function updateQuantity(productId, quantity) {
+      if (quantity < 1) return;
+      try {
+        const res = await apiCall(`/api/cart/${productId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ quantity })
+        });
+        cart = await res.json();
+        displayCart();
+        updateCartCount();
+      } catch (error) {
+        alert('Lỗi cập nhật giỏ hàng');
+      }
+    }
+
+    async function removeFromCart(productId) {
+      try {
+        const res = await apiCall(`/api/cart/${productId}`, { method: 'DELETE' });
+        cart = await res.json();
+        displayCart();
+        updateCartCount();
+      } catch (error) {
+        alert('Lỗi xóa sản phẩm');
+      }
+    }
+
+    async function applyVoucher() {
+      const code = document.getElementById('voucherCode').value;
+      if (!code) return;
+
+      const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+      
+      try {
+        const res = await apiCall('/api/vouchers/validate', {
+          method: 'POST',
+          body: JSON.stringify({ code, orderAmount: total })
+        });
+        const data = await res.json();
+        
+        if (data.valid) {
+          discount = data.discount;
+          voucherCode = code;
+          document.getElementById('voucherMessage').textContent = `Giảm giá ${discount.toLocaleString()}đ`;
+          displayCart();
+        }
+      } catch (error) {
+        document.getElementById('voucherMessage').textContent = 'Voucher không hợp lệ';
+        document.getElementById('voucherMessage').style.color = 'red';
+      }
+    }
+
+    async function checkout() {
+      const shippingAddress = document.getElementById('shippingAddress').value;
+      const phone = document.getElementById('phone').value;
+
+      if (!shippingAddress || !phone) {
+        alert('Vui lòng nhập đầy đủ thông tin');
+        return;
+      }
+
+      const total = cart.reduce((sum, item) => sum + (item.price * item.quantity), 0);
+
+      try {
+        const res = await apiCall('/api/orders', {
+          method: 'POST',
+          body: JSON.stringify({
+            items: cart,
+            totalAmount: total,
+            voucherCode,
+            shippingAddress,
+            phone
+          })
+        });
+
+        if (res.ok) {
+          await apiCall('/api/cart', { method: 'DELETE' });
+          alert('Đặt hàng thành công!');
+          window.location.href = '/orders.html';
+        }
+      } catch (error) {
+        alert('Lỗi đặt hàng');
+      }
+    }
+
+    loadCart();
+  </script>
+</body>
+</html>

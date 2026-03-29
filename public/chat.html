@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Chat hỗ trợ</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="navbar">
+    <h1>🍹 Đồ uống Online</h1>
+    <nav>
+      <a href="/index.html">Trang chủ</a>
+      <a href="/products.html">Sản phẩm</a>
+      <a href="/cart.html">Giỏ hàng (<span id="cartCount">0</span>)</a>
+      <a href="/orders.html">Đơn hàng</a>
+      <a href="/chat.html">Hỗ trợ</a>
+      <a href="/login.html" id="authLink">Đăng nhập</a>
+    </nav>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <h2>Chat hỗ trợ</h2>
+      <div class="chat-container">
+        <div class="chat-messages" id="chatMessages"></div>
+        <div class="chat-input">
+          <input type="text" id="messageInput" placeholder="Nhập tin nhắn...">
+          <button class="btn btn-primary" onclick="sendMessage()">Gửi</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/js/common.js"></script>
+  <script>
+    const auth = requireAuth();
+    if (!auth) throw new Error('Not authenticated');
+
+    const socket = io();
+    socket.emit('join', auth.user.id);
+
+    socket.on('receiveMessage', (data) => {
+      displayMessage(data);
+    });
+
+    function sendMessage() {
+      const input = document.getElementById('messageInput');
+      const message = input.value.trim();
+      if (!message) return;
+
+      const data = {
+        from: auth.user.id,
+        to: 'admin',
+        message,
+        timestamp: new Date(),
+        sender: auth.user.name
+      };
+
+      socket.emit('sendMessage', data);
+      input.value = '';
+    }
+
+    function displayMessage(data) {
+      const container = document.getElementById('chatMessages');
+      const isSent = data.from === auth.user.id;
+      
+      const messageDiv = document.createElement('div');
+      messageDiv.className = `message ${isSent ? 'sent' : 'received'}`;
+      messageDiv.innerHTML = `
+        <div><strong>${data.sender}</strong></div>
+        <div>${data.message}</div>
+        <small>${new Date(data.timestamp).toLocaleTimeString('vi-VN')}</small>
+      `;
+      
+      container.appendChild(messageDiv);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    document.getElementById('messageInput').addEventListener('keypress', (e) => {
+      if (e.key === 'Enter') sendMessage();
+    });
+  </script>
+</body>
+</html>

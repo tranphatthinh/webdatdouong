@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Hệ thống đặt đồ uống</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <div class="navbar">
+    <h1>🍹 Đồ uống Online</h1>
+    <nav>
+      <a href="/index.html">Trang chủ</a>
+      <a href="/products.html">Sản phẩm</a>
+      <a href="/cart.html">Giỏ hàng (<span id="cartCount">0</span>)</a>
+      <a href="/orders.html">Đơn hàng</a>
+      <a href="/chat.html">Hỗ trợ</a>
+      <a href="/login.html" id="authLink">Đăng nhập</a>
+    </nav>
+  </div>
+
+  <div class="container">
+    <div class="card">
+      <h2>Chào mừng đến với hệ thống đặt đồ uống</h2>
+      <p>Khám phá các loại đồ uống tươi ngon, đặt hàng nhanh chóng và nhận ưu đãi hấp dẫn!</p>
+      <br>
+      <a href="/products.html" class="btn btn-primary">Xem sản phẩm</a>
+    </div>
+
+    <div class="card">
+      <h3>Flash Sale đang diễn ra</h3>
+      <div id="flashSaleProducts" class="product-grid"></div>
+    </div>
+  </div>
+
+  <script src="/js/common.js"></script>
+  <script>
+    // Load flash sale products
+    async function loadFlashSale() {
+      try {
+        const res = await fetch('/api/products');
+        const products = await res.json();
+        const flashSaleProducts = products.filter(p => p.flashSale?.active && new Date(p.flashSale.endTime) > new Date());
+        
+        const container = document.getElementById('flashSaleProducts');
+        if (flashSaleProducts.length === 0) {
+          container.innerHTML = '<p>Hiện không có flash sale nào</p>';
+          return;
+        }
+        
+        container.innerHTML = flashSaleProducts.map(p => `
+          <div class="product-card">
+            <img src="${p.image || '/images/default-drink.jpg'}" alt="${p.name}">
+            <div class="product-info">
+              <span class="flash-sale">🔥 Flash Sale -${p.flashSale.discountPercent}%</span>
+              <h3>${p.name}</h3>
+              <p class="price">${calculateFlashPrice(p.price, p.flashSale.discountPercent).toLocaleString()}đ 
+                <small style="text-decoration: line-through; color: #999;">${p.price.toLocaleString()}đ</small>
+              </p>
+              <button class="btn btn-primary" onclick="window.location.href='/products.html'">Xem chi tiết</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (error) {
+        console.error('Lỗi load flash sale:', error);
+      }
+    }
+
+    function calculateFlashPrice(price, discount) {
+      return Math.round(price * (100 - discount) / 100);
+    }
+
+    loadFlashSale();
+  </script>
+</body>
+</html>
